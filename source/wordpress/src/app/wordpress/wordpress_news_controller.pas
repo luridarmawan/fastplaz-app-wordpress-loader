@@ -1346,9 +1346,40 @@ procedure TWPNewsWebModule.DoBlockController(Sender: TObject; FunctionName: stri
   Parameter: TStrings; var ResponseString: string);
 var
   str: TStrings;
-  pageName, year_month : string;
+  pageName, year_month, item_title, site_name, site_desc : string;
 begin
   case FunctionName of
+    // [text mod=wpnews func=pagetitle]: the whole <title> with the item first,
+    // "Post title | Site name", so the part people searched for is not cut off
+    // in search results. Home: "Site name | tagline". newstitle stays as it was
+    // (" - Post title") for the themes that already use it.
+    'pagetitle':
+    begin
+      item_title := '';
+      DoBlockController(Sender, 'newstitle', Parameter, item_title);
+      if Copy(item_title, 1, 3) = ' - ' then
+        item_title := Copy(item_title, 4, MaxInt);
+      site_name := GetOptions('blogname');
+      if Trim(item_title) <> '' then
+        ResponseString := item_title + ' | ' + site_name
+      else
+      begin
+        site_desc := GetOptions('blogdescription');
+        // home only, judged from the URL the browser asked for: category and
+        // archive pages are rewritten to "?mod=...", so their PathInfo is empty too
+        // CGI: REQUEST_URI is the original URL, before mod_rewrite;
+        // standalone server: no such variable, Request.URI is the original
+        pageName := GetEnvironmentVariable('REQUEST_URI');
+        if pageName = '' then
+          pageName := Application.Request.URI;
+        if Pos('?', pageName) > 0 then
+          pageName := Copy(pageName, 1, Pos('?', pageName) - 1);
+        if (Trim(site_desc) <> '') and ((pageName = '/') or (pageName = '')) then
+          ResponseString := site_name + ' | ' + site_desc
+        else
+          ResponseString := site_name;
+      end;
+    end;
     'getoption':
     begin
       ResponseString := GetOptions(Parameter.Values['name']);

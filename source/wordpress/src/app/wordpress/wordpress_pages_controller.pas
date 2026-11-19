@@ -19,6 +19,7 @@ type
   private
     Posts, Pages: TWordpressPages;
     procedure PrepareModels;
+    procedure RedirectToCanonicalPath;
     function Tag_MainContent_Handler(const TagName: string; Params: TStringList): string;
   public
     constructor CreateNew(AOwner: TComponent; CreateMode: integer); override;
@@ -49,6 +50,7 @@ procedure TWPPagesWebModule.Get;
 begin
   DataBaseInit;
   LanguageInit;
+  RedirectToCanonicalPath;
 
   Tags['$maincontent'] := @Tag_MainContent_Handler;
   Response.Content := ThemeUtil.Render(@TagController, '', True);
@@ -66,6 +68,72 @@ begin
   {$endif}
 
   //==================================== YOUR CUSTOM CMS/FRAMEWORK - END ===
+end;
+
+// One page, one URL. A page is looked up by its last segment only, so
+// /pages/x/, /pages/other/x/ and /pages/parent/x/ all show the same page and
+// search engines index them as duplicates. Send every request on another path
+// to the path the sitemap lists: /pages/<parents from post_parent>/<name>/
+// (301); ?lang= is kept, other query strings are dropped with the wrong path.
+// No redirect when the name is shared
+// by several pages, or when the name is percent-encoded (non-ASCII slugs),
+// so a mismatch between decoded and encoded forms can never loop.
+procedure TWPPagesWebModule.RedirectToCanonicalPath;
+var
+  str: TStrings;
+  model: TWordpressPages;
+  page_name, canonical, requested, parent_id, target: string;
+  guard: integer;
+begin
+  requested := Application.Request.PathInfo;
+  str := Explode(requested, '/');
+  try
+    if str.Count < 3 then
+      Exit;
+    page_name := str[str.Count - 1];
+  finally
+    FreeAndNil(str);
+  end;
+  if (page_name = '') or (Pos('%', page_name) > 0) then
+    Exit;
+
+  model := TWordpressPages.Create();
+  try
+    model.Find(['post_status="publish"', 'post_type="page"',
+      'post_name=' + model.QuoteValue(page_name)]);
+    if model.RecordCount <> 1 then
+      Exit;
+    canonical := page_name + '/';
+    parent_id := model.Data.FieldByName('post_parent').AsString;
+    // guard: a broken post_parent loop must not hang the request
+    guard := 0;
+    while (parent_id <> '') and (parent_id <> '0') and (guard < 20) do
+    begin
+      model.Find(['ID=' + model.QuoteValue(parent_id), 'post_type="page"',
+        'post_status<>"trash"']);
+      if model.RecordCount = 0 then
+        Break;
+      canonical := model.Data.FieldByName('post_name').AsString + '/' + canonical;
+      parent_id := model.Data.FieldByName('post_parent').AsString;
+      Inc(guard);
+    end;
+  finally
+    model.Free;
+  end;
+  canonical := '/pages/' + canonical;
+  if Pos('%', canonical) > 0 then
+    Exit;
+
+  if (requested = '') or (requested[Length(requested)] <> '/') then
+    requested := requested + '/';
+  // the path is already right: leave the query string alone (utm_* etc.)
+  if requested = canonical then
+    Exit;
+
+  target := canonical;
+  if _GET['lang'] <> '' then
+    target := target + '?lang=' + _GET['lang'];
+  Redirect(target, '', 301);
 end;
 
 function TWPPagesWebModule.Tag_MainContent_Handler(const TagName: string; Params: TStringList): string;

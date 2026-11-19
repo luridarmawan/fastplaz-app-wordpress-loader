@@ -44,6 +44,16 @@ RewriteCond %{HTTP_HOST} !(\.test|\.local|^localhost)(:\d+)?$ [NC]
 RewriteCond %{HTTP:X-Forwarded-Proto} =http [NC]
 RewriteRule ^(.*)$ https://%{ENV:CANONICAL_HOST}/$1 [R=301,L]
 
+# --- path yang diawali nama host sendiri -> 301 ke path aslinya ------------
+# Tema lama memasang tautan tanpa skema (href="www.example.com/2009/08/x/"),
+# yang dibaca browser sebagai path relatif sehingga lahir URL seperti
+# /www.example.com/2009/08/x/ (kadang berulang). URL itu terlanjur diindeks
+# Google; aturan ini mengembalikannya ke /2009/08/x/ (query ikut). Generik:
+# memakai host permintaan itu sendiri, dengan atau tanpa "www.", tanpa nama domain.
+RewriteCond %{HTTP_HOST} ^(?:www\.)?([^:]+) [NC]
+RewriteCond %1@@%{REQUEST_URI} ^([^@]+)@@/(?:(?:www\.)?\1/)+(.*)$ [NC]
+RewriteRule ^ /%2 [R=301,L]
+
 # sitemap: a file name, so it must skip the trailing slash rule below
 RewriteRule ^sitemap\.xml$ wordpress.bin/sitemap.xml [QSA,L]
 
