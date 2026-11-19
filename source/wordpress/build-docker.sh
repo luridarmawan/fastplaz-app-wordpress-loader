@@ -83,7 +83,21 @@ VENDOR_NAMES=""
 for name in $(sed -n 's#^[[:space:]]*-F[uiIl]\.\./\.\./\.\./vendors/\([^/[:space:]]*\).*#\1#p' "$SCRIPT_DIR/extra.cfg" | tr -d '\r' | sort -u); do
   src="$(readlink -f "$VENDORS/$name" 2>/dev/null || true)"
   [ -n "$src" ] && [ -d "$src" ] || { echo "ERROR: vendor tidak ditemukan: $VENDORS/$name" >&2; exit 1; }
-  VENDOR_MOUNTS+=(-v "$(host_path "$src"):/src/vendors/$name:ro")
+  # Symlink/junction DI DALAM vendor (mis. vendors/fastplaz/FastPlaz -> repo
+  # fastplaz) juga tidak bisa diikuti di container: isinya kosong, tar diam,
+  # dan build memakai salinan lama di cache. Jika ada, mount tiap entri
+  # tingkat atas vendor secara terpisah ke target aslinya.
+  linked=0
+  for e in "$src"/*; do
+    [ "$(readlink -f "$e")" = "$src/$(basename "$e")" ] || linked=1
+  done
+  if [ "$linked" = 1 ]; then
+    for e in "$src"/*; do
+      VENDOR_MOUNTS+=(-v "$(host_path "$(readlink -f "$e")"):/src/vendors/$name/$(basename "$e"):ro")
+    done
+  else
+    VENDOR_MOUNTS+=(-v "$(host_path "$src"):/src/vendors/$name:ro")
+  fi
   VENDOR_NAMES="$VENDOR_NAMES $name"
 done
 
