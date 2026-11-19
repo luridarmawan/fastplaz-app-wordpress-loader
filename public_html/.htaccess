@@ -17,6 +17,33 @@ ErrorDocument 500 500.html
     Deny from all
 </FilesMatch>
 
+# --- host kanonik (opsional, per situs) -------------------------------------
+# Satu situs sebaiknya hanya bisa diakses lewat SATU alamat, misalnya
+# https://www.example.com. Versi lain (tanpa www, http, domain alias) dianggap
+# Google sebagai duplikat. Untuk mengaktifkan, hapus tanda # di depan baris
+# SetEnvIf di bawah dan isi host kanonik situs ini (tanpa https:// dan tanpa /).
+# Pilih www atau tanpa www sesuai versi yang sudah dipilih Google di Search
+# Console (URL Inspection -> "Google-selected canonical").
+#
+#   - Host lain yang mengarah ke situs ini di-301 ke host kanonik (path dan
+#     query ikut).
+#   - http di-301 ke https. Skema dibaca dari X-Forwarded-Proto (dikirim
+#     Cloudflare dan proxy lain), bukan %{HTTPS}, agar tidak terjadi loop bila
+#     TLS diakhiri di proxy. Tanpa header itu, aturan https tidak berjalan.
+#   - Host pengembangan (*.test, *.local, localhost) tidak pernah di-redirect.
+#   - Samakan juga "systems.baseurl" di config/config.json dengan host ini
+#     (https://<host>/), karena sitemap dan URL absolut dibangun dari sana.
+#
+#SetEnvIf Host ^ CANONICAL_HOST=www.example.com
+RewriteCond %{ENV:CANONICAL_HOST} .
+RewriteCond %{HTTP_HOST} !(\.test|\.local|^localhost)(:\d+)?$ [NC]
+RewriteCond %{HTTP_HOST}#%{ENV:CANONICAL_HOST} !^([^#:]+)(:\d+)?#\1$ [NC]
+RewriteRule ^(.*)$ https://%{ENV:CANONICAL_HOST}/$1 [R=301,L]
+RewriteCond %{ENV:CANONICAL_HOST} .
+RewriteCond %{HTTP_HOST} !(\.test|\.local|^localhost)(:\d+)?$ [NC]
+RewriteCond %{HTTP:X-Forwarded-Proto} =http [NC]
+RewriteRule ^(.*)$ https://%{ENV:CANONICAL_HOST}/$1 [R=301,L]
+
 # sitemap: a file name, so it must skip the trailing slash rule below
 RewriteRule ^sitemap\.xml$ wordpress.bin/sitemap.xml [QSA,L]
 

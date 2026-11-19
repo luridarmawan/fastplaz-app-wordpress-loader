@@ -47,6 +47,16 @@ INSTALLATION
   - `wordpress`: `base_url` and `upload_url` of the original WordPress site,
     and `plugins/polylang` if the site uses Polylang
   - `hero_banner`, `right_top_banner`: optional banners (wideworld theme)
+  - `systems/baseurl`: the site's canonical address, e.g.
+    `https://www.example.com/`. The sitemap and absolute URLs are built from
+    it, so it must match the host Google indexes.
+- Canonical host (recommended): in `.htaccess`, uncomment the
+  `SetEnvIf Host ^ CANONICAL_HOST=...` line and set it to the same host as
+  `systems/baseurl` (no scheme, no slash). Every other host that reaches the
+  site (with or without `www`, alias domains, plain `http`) is then sent there
+  with a 301. Development hosts (`*.test`, `*.local`, `localhost`) are never
+  redirected. The `http` to `https` rule reads `X-Forwarded-Proto`, so it
+  works behind Cloudflare without redirect loops.
 
 
 URLS
